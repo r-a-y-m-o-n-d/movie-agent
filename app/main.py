@@ -34,6 +34,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger = get_logger(__name__)
 
     settings = get_settings()
+    if "CHANGE_ME" in (settings.DATABASE_URL or ""):
+        raise RuntimeError("DATABASE_URL must be explicitly configured before startup.")
     configure_langfuse(settings)
     init_firebase(settings)
 
@@ -44,11 +46,21 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     await init_redis()
     logger.info("✅ Redis initialized")
 
-    logger.info(f"🤖 Ollama model: {settings.OLLAMA_MODEL} @ {settings.OLLAMA_BASE_URL}")
+    if settings.openai_configured:
+        tiers = settings.openai_chat_tiers
+        logger.info(
+            "🤖 OpenAI chat tiers: %s | embeddings: %s",
+            ",".join(tiers) if tiers else "(default)",
+            settings.OPENAI_EMBEDDING_MODEL,
+        )
+    else:
+        logger.error(
+            "OPENAI_API_KEY is not set — chat, Redis semantic cache, and the agent require OpenAI.",
+        )
     logger.info(f"🎬 OMDb configured: {settings.omdb_configured}")
 
     react_proc = None
-    if settings.AUTO_START_REACT_DEV:
+    if settings.DEBUG and settings.AUTO_START_REACT_DEV:
         from app.core.react_dev import schedule_open_browser, start_react_dev_server
 
         react_proc = start_react_dev_server(
@@ -62,7 +74,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # ── Shutdown ─────────────────────────────────────
     logger.info("👋 Shutting down Movie Agent API...")
-    if settings.AUTO_START_REACT_DEV and react_proc is not None:
+    if settings.DEBUG and settings.AUTO_START_REACT_DEV and react_proc is not None:
         from app.core.react_dev import stop_react_dev_server
 
         stop_react_dev_server(react_proc, logger)
@@ -79,7 +91,7 @@ def create_app() -> FastAPI:
         description=(
             "🎬 An AI-powered movie agent built with FastAPI and LangChain. "
             "Chat about movies, get recommendations, search for films, "
-            "and discover trending content — all powered by Ollama (llama3)."
+            "and discover trending content — powered by OpenAI."
         ),
         version="1.0.0",
         lifespan=lifespan,

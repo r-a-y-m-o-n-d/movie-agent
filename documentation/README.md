@@ -1,6 +1,8 @@
-# Movie Agent Architecture Documentation
+# Movie Agent Architecture Documentation (Legacy)
 
-Welcome to the **Movie Agent** core documentation! This document serves as a comprehensive breakdown structure of the application, explaining exactly what each internal component does, why it exists, and the tools being utilized across the stack.
+This file is kept for historical context. The actively maintained architecture reference lives in
+[`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md), and runtime behavior details live in
+[`README.md`](../README.md).
 
 ## 🛠 Tech Stack Overview
 
@@ -9,7 +11,7 @@ Welcome to the **Movie Agent** core documentation! This document serves as a com
 | **FastAPI** | High-performance asynchronous Python web framework used for crafting both the REST APIs and the WebSocket interfaces. |
 | **Uvicorn** | ASGI Web Server implementation used to serve the FastAPI application. |
 | **LangChain Core & LangGraph** | The orchestrator framework for constructing the ReAct (Reasoning and Acting) Agent logic, tracking chat message states, and handling Tool utilization. |
-| **Ollama** | Local LLM Engine running `llama3.1` to generate dynamic chat inferences natively without external API fees, and `nomic-embed-text` for producing AI Vector Embeddings. |
+| **OpenAI** | Chat and text embeddings (`text-embedding-3-small` by default) for the LangGraph agent, Redis semantic cache vectors, and Pinecone upserts. |
 | **SQLAlchemy** | The Object-Relational Mapper (ORM) mapped asynchronously (`aiomysql`) into a local database instance to persist user conversations, chat histories, and standard movie details. |
 | **Redis** | Native memory caching engine. Redis Stack (`redis-py`) is manipulated specifically to leverage RediSearch `VECTOR` types tracking nearest neighbor similarity (HNSW arrays). |
 | **OMDb API** | External JSON API accessed as a fallback database to fetch live, verifiable metadata about specific movies. |
@@ -24,7 +26,7 @@ The absolute entry point to the application. It instantiates the FastAPI app ins
 ### `app/core/` *(Core Configurations & Handlers)*
 - **`config.py`**: A unified Pydantic settings block that manages and exports all `.env` system properties internally so the app scales without hardcoded strings.
 - **`database.py`**: Binds the asynchronous MySQL SQL engine natively into SQLAlchemy. Provides the sessionmakers bridging Data Access models.
-- **`redis.py`**: Initializes the global `redis.asyncio` client mapped into `app.core`. Evaluates initialization commands to drop broken indexes and enforces `FT.CREATE` parameters to establish the vector `idx:movies` semantic search architecture mapped at `768` floats.
+- **`redis.py`**: Initializes the global `redis.asyncio` client. Creates the RediSearch vector index `idx:movies` with dimension from **`REDIS_VECTOR_DIM`** (default 1536 to match OpenAI embeddings).
 - **`exceptions.py` & `logging.py`**: Handlers that provide structured system printouts and capture global API HTTP interrupts securely.
 
 ### `app/models/` *(Database Schemas Structure)*
@@ -40,7 +42,7 @@ The absolute entry point to the application. It instantiates the FastAPI app ins
 
 ### `app/services/` *(Orchestrators & Logic)*
 This is where the actual business and interaction patterns are handled.
-- **`chat_service.py`**: The heavy lifter! Handles processing text strings locally for both `POST` REST routing and native `WebSocket` chunk streaming. Evaluates whether an incoming question has a `Score < 0.2` native math similarity through Redis semantic cache. If it is entirely unique, it drops into `ainvoke` Langchain context and saves the results backward.
+- **`chat_service.py`**: The heavy lifter! Handles processing text strings locally for both `POST` REST routing and native `WebSocket` chunk streaming. Semantic cache acceptance is controlled by `REDIS_SEMANTIC_CACHE_MAX_DISTANCE` in settings (cosine distance; lower means stricter). If no acceptable hit exists, it falls back to full agent execution.
 - **`movie_service.py`**: Abstraction built specifically to query internal text caching before wrapping Python HTTP requests to access live external data against **`OMDbClient`** definitions.
 - **`agent/agent.py` & `agent/prompts.py`**: Defines the `create_react_agent` instances and loads our precise prompt models guiding the `llama3.1` LLM structure to securely evaluate movie-related questions and restrict spam variables.
 - **`agent/tools.py`**: Evaluates custom `@tool` functions that bind directly to `movie_service.py`. The LLM has the intrinsic ability to autonomously decide to invoke these whenever it recognizes it lacks context gracefully!

@@ -32,9 +32,12 @@ async def close_redis():
 
 async def setup_redis_index(client: redis.Redis):
     """
-    Creates the RediSearch index for vector-based movie caching using `execute_command`.
-    Uses HNSW for the vector search with DIM 384.
+    Creates the RediSearch index for semantic Q&A cache vectors (OpenAI embeddings).
+    If you previously used Ollama/nomic (768-dim), drop the index and re-create:
+    ``FT.DROPINDEX idx:movies`` then restart the API.
     """
+    settings = get_settings()
+    dim = settings.REDIS_VECTOR_DIM
     index_name = "idx:movies"
     try:
         await client.execute_command(
@@ -45,9 +48,9 @@ async def setup_redis_index(client: redis.Redis):
             "query", "TEXT",
             "embedding", "VECTOR", "HNSW", "6",
             "TYPE", "FLOAT32",
-            "DIM", "768",
+            "DIM", str(dim),
             "DISTANCE_METRIC", "COSINE"
         )
-        logger.info(f"Successfully created Redis index {index_name}")
+        logger.info("Successfully created Redis index %s (DIM=%s)", index_name, dim)
     except Exception as e:
         logger.info(f"Index may already exist or error: {e}")

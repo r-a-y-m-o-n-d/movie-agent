@@ -8,7 +8,7 @@ from collections.abc import AsyncGenerator
 from typing import Any
 
 import app.core.redis as redis_core
-from langchain_ollama import OllamaEmbeddings
+from langchain_openai import OpenAIEmbeddings
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -60,9 +60,9 @@ class ChatService:
         self._cache_audit_repo = CacheAuditRepository(session)
         self._summary_repo = ConversationSummaryRepository(session)
         self._agent = create_movie_agent(settings)
-        self._embeddings = OllamaEmbeddings(
-            base_url=settings.OLLAMA_BASE_URL,
-            model=settings.OLLAMA_EMBEDDING_MODEL,
+        self._embeddings = OpenAIEmbeddings(
+            api_key=settings.OPENAI_API_KEY,
+            model=settings.OPENAI_EMBEDDING_MODEL,
         )
         self._redis_repo = (
             RedisMovieRepository(redis_core.redis_client) if redis_core.redis_client else None
@@ -73,13 +73,11 @@ class ChatService:
             else None
         )
         self._projection_service = ProjectionService(proj_repo)
-        self.SIMILARITY_THRESHOLD = 0.2
+        self._redis_semantic_cache_max_distance = settings.REDIS_SEMANTIC_CACHE_MAX_DISTANCE
 
     def _primary_llm_label(self) -> str:
-        if self._settings.openai_configured:
-            tiers = self._settings.openai_chat_tiers
-            return tiers[0] if tiers else "gpt-4o-mini"
-        return self._settings.OLLAMA_MODEL
+        tiers = self._settings.openai_chat_tiers
+        return tiers[0] if tiers else "gpt-4o-mini"
 
     @staticmethod
     def _context_hash(user_query: str, history_summary: str | None, user_scope: str) -> str:
@@ -158,7 +156,7 @@ class ChatService:
             hit_user_scope = doc.get("user_scope", "")
             hit_ctx = doc.get("context_hash", "")
 
-            if score >= self.SIMILARITY_THRESHOLD or not cached_response:
+            if score >= self._redis_semantic_cache_max_distance or not cached_response:
                 await self._cache_audit_repo.log_decision(
                     query=message,
                     decision="miss",
@@ -328,6 +326,11 @@ class ChatService:
                 obs["retry_count"] = int(out.get("retry_count") or 0)
             except Exception:
                 obs["retry_count"] = 0
+        if "synthesis_model_tier" in out:
+            try:
+                obs["synthesis_model_tier"] = int(out.get("synthesis_model_tier") or 0)
+            except Exception:
+                obs["synthesis_model_tier"] = 0
         if "quality_score" in out:
             try:
                 obs["eval_score"] = int(out.get("quality_score"))
@@ -388,7 +391,8 @@ class ChatService:
                     source="cache",
                 )
             else:
-                q_score = 10
+                q_score = self._settings.QUALITY_GOOD_ENOUGH
+                reason = "rule_pass_no_llm"
             await self._run_repo.add_quality_evaluation(
                 run_id=cache_run.id,
                 source="cache",
@@ -553,7 +557,7 @@ class ChatService:
             if not reply_text:
                 reply_text = "I'm sorry, I couldn't generate a response. Please try again."
 
-            escalated = int(last_obs.get("retry_count") or 0) > 0
+            escalated = int(last_obs.get("retry_count") or 0) > 0 or int(last_obs.get("synthesis_model_tier") or 0) > 0
             record_graph_completion(escalated=escalated)
             log_agent_checkpoint(
                 conversation_id=str(conversation.id),
@@ -566,7 +570,7 @@ class ChatService:
 
         except Exception as e:
             logger.error(f"Agent invocation failed: {e}", exc_info=True)
-            raise AgentException(f"Failed to process your message: {str(e)}")
+            raise AgentException("Failed to process your message. Please try again.")
 
         # Save assistant response
         await self._message_repo.add_message(
@@ -722,7 +726,8 @@ class ChatService:
                         source="cache",
                     )
                 else:
-                    q_score = 10
+                    q_score = self._settings.QUALITY_GOOD_ENOUGH
+                    reason = "rule_pass_no_llm"
                 await self._run_repo.add_quality_evaluation(
                     run_id=cache_run.id,
                     source="cache",
@@ -851,7 +856,7 @@ class ChatService:
                 hs, op, qs, qf = await self._capture_graph_event_for_run(
                     run_id=run.id,
                     event=event,
-                    tool_calls=tool_calls_made,
+                    tool_calls_made=tool_calls_made,
                 )
                 if hs is not None:
                     latest_history_summary = hs
@@ -898,7 +903,7 @@ class ChatService:
             if lf_handler is not None:
                 flush_langfuse()
 
-            escalated = int(last_obs.get("retry_count") or 0) > 0
+            escalated = int(last_obs.get("retry_count") or 0) > 0 or int(last_obs.get("synthesis_model_tier") or 0) > 0
             record_graph_completion(escalated=escalated)
             log_agent_checkpoint(
                 conversation_id=str(conversation.id),

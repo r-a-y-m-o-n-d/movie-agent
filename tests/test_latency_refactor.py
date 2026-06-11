@@ -1,35 +1,32 @@
 from app.core.config import Settings
 from app.services.agent.agent import create_llm_for_step
-from app.services.agent.quality import should_run_llm_quality_eval
+from app.services.agent.quality import parse_quality_score, should_run_llm_quality_eval
 
 
 def _settings() -> Settings:
     return Settings(
         APP_NAME="test",
         DATABASE_URL="mysql+aiomysql://root:Admin123@localhost:3306/movie_agent_test",
-        OLLAMA_BASE_URL="http://localhost:11434",
-        OLLAMA_MODEL="llama3.1",
-        OLLAMA_CODE_MODEL="deepseek-coder",
-        OLLAMA_CONTEXT_MODEL="tiny-context",
-        OLLAMA_TOOL_DECISION_MODEL="mid-tools",
-        OLLAMA_SYNTH_MODEL="best-synth",
-        OLLAMA_QUALITY_MODEL="tiny-judge",
-        OLLAMA_SYNTH_FALLBACK_MODEL="fallback-synth",
+        OPENAI_API_KEY="test",
+        OPENAI_CHAT_MODEL_TIERS="best-synth,fallback-synth",
+        OPENAI_CHAT_MODEL_CONTEXT="tiny-context",
+        OPENAI_CHAT_MODEL_TOOLS="mid-tools",
+        OPENAI_CHAT_MODEL_QUALITY="tiny-judge",
         OMDB_API_KEY="k",
     )
 
 
 def test_step_model_routing_prefers_step_override():
     s = _settings()
-    assert create_llm_for_step(s, "context").model == "tiny-context"
-    assert create_llm_for_step(s, "tool_decision").model == "mid-tools"
-    assert create_llm_for_step(s, "synth").model == "best-synth"
-    assert create_llm_for_step(s, "quality").model == "tiny-judge"
+    assert create_llm_for_step(s, "context").model_name == "tiny-context"
+    assert create_llm_for_step(s, "tool_decision").model_name == "mid-tools"
+    assert create_llm_for_step(s, "synth").model_name == "best-synth"
+    assert create_llm_for_step(s, "quality").model_name == "tiny-judge"
 
 
 def test_synth_fallback_model_used_on_retry():
     s = _settings()
-    assert create_llm_for_step(s, "synth", use_fallback=True).model == "fallback-synth"
+    assert create_llm_for_step(s, "synth", use_fallback=True).model_name == "fallback-synth"
 
 
 def test_quality_rule_gate_skips_llm_when_confident():
@@ -54,3 +51,9 @@ def test_quality_rule_gate_triggers_on_short_response():
     )
     assert needs_eval is True
     assert reason == "too_short"
+
+
+def test_parse_quality_score_handles_rating_format():
+    score, reason = parse_quality_score("9/10\nHelpful and grounded in evidence.")
+    assert score == 9
+    assert reason == "Helpful and grounded in evidence."

@@ -6,9 +6,9 @@ This document describes how the **Movie Agent** repository is organized and how 
 
 ## 1. What this application is
 
-**Movie Agent** is a **self-hosted** application stack (FastAPI, MySQL, Redis) with **configurable inference**: typically **OpenAI** and **Pinecone** in production, or **Ollama**-only for on-machine models. It is not “local-only” end-to-end unless you choose Ollama and skip cloud APIs.
+**Movie Agent** is a **self-hosted** application stack (FastAPI, MySQL, Redis) that uses **OpenAI** for all LLM and embedding workloads (`OPENAI_API_KEY` required). Optional **Pinecone** stores movie vectors for RAG (same embedding model as Redis cache writes).
 
-- **Backend**: FastAPI exposes REST + WebSocket chat, persists conversations in **MySQL** (via SQLAlchemy async), uses **Redis** for semantic Q&A cache (embeddings via **Ollama**), optional **Pinecone** for movie-document RAG, and runs a **LangGraph** agent on **OpenAI** when `OPENAI_API_KEY` is set (otherwise **Ollama**).
+- **Backend**: FastAPI exposes REST + WebSocket chat, persists conversations in **MySQL** (via SQLAlchemy async), uses **Redis** for semantic Q&A cache (vectors from **OpenAI** embeddings), optional **Pinecone** for movie-document RAG, and runs a **LangGraph** agent on **OpenAI** chat models.
 - **Observability**: **Langfuse** traces LangChain/LangGraph runs when keys and host are configured.
 - **Frontend**: **Vite + React + TypeScript** SPA (CinemaBot UI) talks to the API and WebSocket; production build can be served from `static/` (see `app/main.py`).
 
@@ -34,8 +34,7 @@ flowchart LR
     Redis[(Redis)]
   end
   subgraph External
-    OAI[OpenAI LLM]
-    OllamaEmb[Ollama embeddings]
+    OAI[OpenAI LLM and embeddings]
     Pine[Pinecone RAG]
     OMDb[OMDb API]
     LF[Langfuse]
@@ -48,7 +47,6 @@ flowchart LR
   S --> Redis
   S --> Pine
   G --> OAI
-  S --> OllamaEmb
   S --> OMDb
   G -.->|callbacks| LF
 ```
@@ -86,7 +84,7 @@ sequenceDiagram
     CS->>DB: persist / run analytics
     CS-->>UI: stream tokens / final
   else run agent
-    CS->>Graph: astream_events (OpenAI/Ollama + tools)
+    CS->>Graph: astream_events (OpenAI + tools)
     Graph-->>CS: node events + final text
     CS->>DB: messages, agent_runs, steps, etc.
     CS-->>UI: stream + status updates

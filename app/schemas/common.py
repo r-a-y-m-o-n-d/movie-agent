@@ -24,5 +24,5 @@ class HealthResponse(BaseModel):
 
     status: str
     app_name: str
-    ollama_status: str
+    openai_status: str
     database_status: str

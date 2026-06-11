@@ -1,6 +1,6 @@
 # 🎬 Movie Agent
 
-Movie Agent is a **self-hosted** AI movie assistant: **FastAPI** + **LangGraph**, with **OpenAI** for chat and embeddings when `OPENAI_API_KEY` is set (or **Ollama** for fully on-machine inference). **Redis** backs semantic Q&A caching; **Pinecone** (optional) hosts movie vectors for RAG; **Langfuse** traces runs. You run the API and data stores; inference and vector services are **configurable** (cloud APIs or local models).
+Movie Agent is a **self-hosted** AI movie assistant: **FastAPI** + **LangGraph**, with **OpenAI** for all chat and embeddings ( **`OPENAI_API_KEY` is required**). **Redis** stores semantic Q&A vectors (same embedding model as Pinecone ingest). **Pinecone** (optional) hosts movie vectors for RAG. **Langfuse** traces runs.
 
 This README documents:
 - system design and control flow
@@ -31,7 +31,7 @@ Client (React + WS)
              -> context_builder (conditional summary + template/rule task build)
              -> tools_decision (single pass)
              -> optional tool_executor (ToolNode; tools are Pinecone-first + OMDb fallback)
-             -> synthesizer (OpenAI tier 0 or Ollama primary)
+             -> synthesizer (OpenAI tier 0)
              -> eval_gate (rule-first)
              -> optional quality_eval (LLM judge)
              -> retry synthesizer with next OpenAI tier until good-enough / min score / max passes
@@ -59,7 +59,7 @@ Client (React + WS)
    - **Pinecone** retrieval into `retrieved_movie_context` (skipped if not configured)
    - context builder (summary only when needed + **template/rule** optimized task text, not an LLM “optimizer”)
    - single-pass tool decision + optional tool execution (**tools** query Pinecone first, then **OMDb**, and upsert into Pinecone when possible)
-   - synthesize user-facing response (**OpenAI** chat tiers when configured)
+   - synthesize user-facing response (**OpenAI** chat tiers)
    - fast rule-based eval gate
    - conditional LLM quality evaluation only on low-confidence cases
    - if quality is below **`QUALITY_MIN_SCORE`** and retries remain: **escalate** to the next model tier (see `OPENAI_CHAT_MODEL_TIERS`) until **`QUALITY_GOOD_ENOUGH`**, min score, or **`MAX_SYNTHESIS_PASSES`**
@@ -79,23 +79,27 @@ START
       -> if rule pass: END
       -> else: quality_eval
           -> if score >= QUALITY_GOOD_ENOUGH: END
-          -> else if score >= QUALITY_MIN_SCORE: END
-          -> else if synthesis_pass_count < MAX_SYNTHESIS_PASSES: synthesizer (next tier)
+          -> else if score >= QUALITY_MIN_SCORE:
+               END (or one retry when feedback indicates a recoverable quality gap)
+          -> else if score < QUALITY_MIN_SCORE and failure is missing_tool_evidence:
+               tools_decision (recover evidence before escalation)
+          -> else if synthesis_pass_count < MAX_SYNTHESIS_PASSES:
+               synthesizer (next tier)
           -> else: END
 ```
 
-When **`OPENAI_API_KEY`** is unset, the graph still runs using **Ollama** for chat; **Pinecone** RAG requires OpenAI embeddings and a configured index.
+**`OPENAI_API_KEY`** must be set or the app cannot embed queries, run the graph, or fill the Redis cache. **Pinecone** movie RAG also requires OpenAI embeddings and a configured index.
 
 ## Technical Reference: Agent Nodes
 
 ### `pinecone_context(state, config)`
 - File: `app/services/agent/agent.py`
 - Embeds the user query (and history hint) with **OpenAI** embeddings and queries **Pinecone** for top movie chunks.
-- Writes `retrieved_movie_context` and `retrieval_score` (best score after dedupe). No-op when Pinecone/OpenAI is not configured.
+- Writes `retrieved_movie_context` and `retrieval_score` (best score after dedupe). No-op when Pinecone is not configured.
 
 ### `context_builder(state, config)`
 - File: `app/services/agent/agent.py`
-- Optionally summarizes only when history is above threshold (same **OpenAI-or-Ollama** stack as other nodes).
+- Optionally summarizes only when history is above threshold (OpenAI chat).
 - Builds **`optimized_prompt`** via **`app/services/agent/prompt_optimization.py`** (template + rules; see `OPTIMIZED_TASK_TEMPLATE` in `prompts.py`).
 
 ### `tools_decision(state, config)`
@@ -116,13 +120,12 @@ When **`OPENAI_API_KEY`** is unset, the graph still runs using **Ollama** for ch
   - `optimized_prompt` (includes optional **retrieved movie context**)
   - flattened tool transcript
   - prior `quality_feedback` on retries
-- Model behavior:
-  - **With OpenAI**: tier **0** on first pass, then higher indices from **`OPENAI_CHAT_MODEL_TIERS`** (comma-separated) on retries (`app/services/agent/llm_factory.py`)
-  - **Without OpenAI**: first pass `OLLAMA_SYNTH_MODEL` / `OLLAMA_MODEL`; retry uses `OLLAMA_SYNTH_FALLBACK_MODEL` or `OLLAMA_CODE_MODEL`
+- Model behavior: tier **0** on first pass, then higher indices from **`OPENAI_CHAT_MODEL_TIERS`** (comma-separated) on retries (`app/services/agent/llm_factory.py`).
 
 ### `eval_gate(state, config)`
 - Rule-first confidence gate (empty/too-short/missing tool-evidence checks).
 - Invokes expensive quality LLM only when necessary.
+- Rule passes are marked `rule_pass_no_llm` and use `QUALITY_GOOD_ENOUGH` as an accepted floor (not a judge score of 10).
 
 ### `quality_eval(state, config)` (conditional)
 - Calls shared helper `evaluate_answer_quality(...)` only after `eval_gate` asks for it
@@ -137,7 +140,7 @@ When **`OPENAI_API_KEY`** is unset, the graph still runs using **Ollama** for ch
 ### `ChatService` (`app/services/chat_service.py`)
 - Primary orchestrator for sync and streaming chat
 - Important methods:
-  - `_try_semantic_cache(message)` -> Redis vector lookup + optional verification (**Ollama** embeddings unchanged)
+  - `_try_semantic_cache(message)` -> Redis vector lookup + optional verification (**OpenAI** embeddings via `OpenAIEmbeddings`)
   - `process_message(...)` -> HTTP flow
   - `stream_message(..., regenerate=False)` -> WS streaming flow
   - `_agent_state_payload(...)` -> graph input packaging
@@ -153,7 +156,7 @@ When **`OPENAI_API_KEY`** is unset, the graph still runs using **Ollama** for ch
   - cache path
   - graph output
   - regeneration output
-- Uses **`create_llm_for_step(..., "quality")`** (OpenAI when configured, else Ollama) and deterministic parsing into `(score, reason)`
+- Uses **`create_llm_for_step(..., "quality")`** (OpenAI) and deterministic parsing into `(score, reason)`
 
 ### `MessageRepository` (`app/repositories/conversation_repo.py`)
 - `get_recent_by_conversation(...)` for rolling context
@@ -215,7 +218,7 @@ When **`OPENAI_API_KEY`** is unset, the graph still runs using **Ollama** for ch
 
 From `requirements.txt`:
 - `fastapi`, `uvicorn` -> API + runtime
-- `langchain`, `langgraph`, `langchain-openai`, `langchain-ollama`, `langchain-community` -> agent pipeline
+- `langchain`, `langgraph`, `langchain-openai`, `langchain-community` -> agent pipeline
 - `openai` -> OpenAI API (chat + embeddings for Pinecone)
 - `pinecone-client` -> Pinecone vector index (movie RAG)
 - `langfuse` -> observability/tracing
@@ -250,29 +253,19 @@ CQRS-style Redis projections:
 See [`.env.example`](.env.example) for the full list. Highlights:
 
 ```bash
-# OpenAI (LangGraph chat + Pinecone embeddings). If unset, Ollama is used for chat.
+# OpenAI — required for chat, Redis cache embeddings, and Pinecone upserts
 OPENAI_API_KEY=
 OPENAI_EMBEDDING_MODEL=text-embedding-3-small
-# Cheap → expensive; synthesis escalates on low quality
 OPENAI_CHAT_MODEL_TIERS=gpt-4o-mini,gpt-4o
 
-# Pinecone (optional movie RAG). Index dimension must match OPENAI_EMBEDDING_MODEL (e.g. 1536 for text-embedding-3-small).
+# Redis semantic cache (vector dimension must match embedding model, e.g. 1536)
+REDIS_URL=redis://localhost:6379
+REDIS_VECTOR_DIM=1536
+REDIS_SEMANTIC_CACHE_MAX_DISTANCE=0.2
+
+# Pinecone (optional movie RAG). Index dimension must match OPENAI_EMBEDDING_MODEL.
 PINECONE_API_KEY=
 PINECONE_INDEX_NAME=
-PINECONE_NAMESPACE=movies
-
-# Ollama — Redis semantic cache embeddings + LLM fallback when OpenAI is not configured
-OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=llama3.1
-OLLAMA_EMBEDDING_MODEL=nomic-embed-text
-
-# Per-step Ollama overrides (only when OPENAI_API_KEY is unset)
-OLLAMA_CONTEXT_MODEL=
-OLLAMA_TOOL_DECISION_MODEL=
-OLLAMA_SYNTH_MODEL=
-OLLAMA_QUALITY_MODEL=
-OLLAMA_SYNTH_FALLBACK_MODEL=
-OLLAMA_CODE_MODEL=deepseek-coder
 
 # Quality: ship when score >= QUALITY_MIN_SCORE; stop escalating at >= QUALITY_GOOD_ENOUGH
 QUALITY_MIN_SCORE=6
@@ -282,6 +275,12 @@ MAX_SYNTHESIS_PASSES=2
 HISTORY_SUMMARY_MIN_MESSAGES=8
 QUALITY_RULE_MIN_CHARS=40
 SEMANTIC_CACHE_VERIFY=true
+
+# API/WS abuse protection
+RATE_LIMIT_ENABLED=true
+CHAT_RATE_LIMIT_PER_MINUTE=20
+CHAT_WS_RATE_LIMIT_PER_MINUTE=20
+CHAT_WS_MAX_CONNECTIONS_PER_IP=5
 
 # Firebase (production): service account JSON path or FIREBASE_CREDENTIALS_JSON
 AUTH_ENABLED=true

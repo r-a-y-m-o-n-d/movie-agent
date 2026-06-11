@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     DEBUG: bool = False
     LOG_LEVEL: str = "INFO"
     # Run `npm run dev` in frontend/ when API starts (set AUTO_START_REACT_DEV=false to disable)
-    AUTO_START_REACT_DEV: bool = True
+    AUTO_START_REACT_DEV: bool = False
     OPEN_REACT_BROWSER: bool = True
     REACT_DEV_URL: str = "http://127.0.0.1:5173"
 
@@ -46,30 +46,27 @@ class Settings(BaseSettings):
     MOVIE_EMBED_MAX_OVERVIEW_CHARS: int = 1500
     MOVIE_MAX_CHUNKS_PER_MOVIE: int = 1
 
-    # ── Ollama (Redis embeddings + fallback LLM if no OpenAI key) ──
-    OLLAMA_BASE_URL: str = "http://localhost:11434"
-    OLLAMA_MODEL: str = "llama3.1"
-    OLLAMA_CODE_MODEL: str = "deepseek-coder"
-    # Second synthesis pass when quality check fails (defaults to code model if unset).
-    OLLAMA_SYNTH_FALLBACK_MODEL: str = ""
-    # Step-specific model routing for latency/quality trade-offs.
-    OLLAMA_CONTEXT_MODEL: str = ""
-    OLLAMA_TOOL_DECISION_MODEL: str = ""
-    OLLAMA_SYNTH_MODEL: str = ""
-    OLLAMA_QUALITY_MODEL: str = ""
-
     # ── OMDb ─────────────────────────────────────────
     OMDB_API_KEY: str = ""
     OMDB_BASE_URL: str = "http://www.omdbapi.com/"
 
     # ── Database ─────────────────────────────────────
-    DATABASE_URL: str = "mysql+aiomysql://root:Admin123@localhost:3306/movie_agent"
+    DATABASE_URL: str = "mysql+aiomysql://CHANGE_ME:CHANGE_ME@localhost:3306/movie_agent"
 
-    # ── Redis & Embeddings ───────────────────────────
+    # ── Redis (semantic Q&A cache; vectors = OpenAI embedding dim) ──
     REDIS_URL: str = "redis://localhost:6379"
-    OLLAMA_EMBEDDING_MODEL: str = "nomic-embed-text"
+    # Must match the dimensionality of OPENAI_EMBEDDING_MODEL (1536 for text-embedding-3-small).
+    REDIS_VECTOR_DIM: int = 1536
     # If True, an LLM must confirm a Redis semantic-cache hit before it is returned.
     SEMANTIC_CACHE_VERIFY: bool = True
+    # RediSearch cosine distance upper bound for semantic cache hits (lower means stricter matching).
+    REDIS_SEMANTIC_CACHE_MAX_DISTANCE: float = 0.2
+
+    # ── Abuse protection ──────────────────────────────
+    RATE_LIMIT_ENABLED: bool = True
+    CHAT_RATE_LIMIT_PER_MINUTE: int = 20
+    CHAT_WS_RATE_LIMIT_PER_MINUTE: int = 20
+    CHAT_WS_MAX_CONNECTIONS_PER_IP: int = 5
 
     # ── Answer quality (cache + graph + regenerate) ──
     QUALITY_MIN_SCORE: int = 6

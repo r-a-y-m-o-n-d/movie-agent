@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables.config import RunnableConfig
 from langgraph.graph import END, START, StateGraph
@@ -149,11 +151,11 @@ async def eval_gate(state: AgentState, config: RunnableConfig):
     )
     if not needs_eval:
         return {
-            "quality_score": 10,
-            "quality_feedback": "rule_pass",
+            "quality_score": settings.QUALITY_GOOD_ENOUGH,
+            "quality_feedback": "rule_pass_no_llm",
             "quality_needs_eval": False,
             "tool_used": tool_used,
-            "eval_score": 10,
+            "eval_score": None,
         }
     return {
         "quality_score": 0,
@@ -196,21 +198,50 @@ def route_after_eval_gate(state: AgentState) -> str:
     return "quality_eval" if state.get("quality_needs_eval", False) else "end"
 
 
+def _is_recoverable_quality_gap(reason: str) -> bool:
+    lower_reason = (reason or "").lower()
+    return any(
+        token in lower_reason
+        for token in ["missing", "incomplete", "unclear", "generic", "lacks", "insufficient", "shallow"]
+    )
+
+
+def decide_quality_route(
+    *,
+    score: int,
+    quality_feedback: str,
+    synthesis_pass_count: int,
+    min_q: int,
+    good_enough: int,
+    max_passes: int,
+) -> Literal["end", "synthesizer", "tools_decision"]:
+    passes_remaining = synthesis_pass_count < max_passes
+    if score >= good_enough:
+        return "end"
+    if score >= min_q:
+        if passes_remaining and _is_recoverable_quality_gap(quality_feedback):
+            return "synthesizer"
+        return "end"
+    if not passes_remaining:
+        return "end"
+    if quality_feedback == "missing_tool_evidence":
+        return "tools_decision"
+    return "synthesizer"
+
+
+def route_after_quality_eval(state: AgentState, settings: Settings) -> str:
+    score = int(state.get("quality_score") or 0)
+    return decide_quality_route(
+        score=score,
+        quality_feedback=str(state.get("quality_feedback") or ""),
+        synthesis_pass_count=int(state.get("synthesis_pass_count", 0) or 0),
+        min_q=settings.QUALITY_MIN_SCORE,
+        good_enough=settings.QUALITY_GOOD_ENOUGH,
+        max_passes=settings.MAX_SYNTHESIS_PASSES,
+    )
+
+
 def create_movie_agent(settings: Settings):
-    min_q = settings.QUALITY_MIN_SCORE
-    good_enough = settings.QUALITY_GOOD_ENOUGH
-    max_passes = settings.MAX_SYNTHESIS_PASSES
-
-    def route_after_quality_eval(state: AgentState) -> str:
-        score = int(state.get("quality_score") or 0)
-        if score >= good_enough:
-            return "end"
-        if score >= min_q:
-            return "end"
-        if int(state.get("synthesis_pass_count", 0) or 0) >= max_passes:
-            return "end"
-        return "synthesizer"
-
     graph = StateGraph(AgentState)
     graph.add_node("pinecone_context", pinecone_context)
     graph.add_node("context_builder", context_builder)
@@ -237,8 +268,8 @@ def create_movie_agent(settings: Settings):
     )
     graph.add_conditional_edges(
         "quality_eval",
-        route_after_quality_eval,
-        {"synthesizer": "synthesizer", "end": END},
+        lambda state: route_after_quality_eval(state, settings),
+        {"synthesizer": "synthesizer", "tools_decision": "tools_decision", "end": END},
     )
 
     logger.info(

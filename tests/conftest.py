@@ -31,8 +31,8 @@ def test_settings() -> Settings:
         APP_NAME="Movie Agent Test",
         DEBUG=True,
         DATABASE_URL="mysql+aiomysql://root:Admin123@localhost:3306/movie_agent_test",
-        OLLAMA_BASE_URL="http://localhost:11434",
-        OLLAMA_MODEL="llama3.1",
+        OPENAI_API_KEY="test",
+        OPENAI_CHAT_MODEL_TIERS="gpt-4o-mini,gpt-4o",
         OMDB_API_KEY="test_key",
         AUTH_DEV_BYPASS=True,
     )
