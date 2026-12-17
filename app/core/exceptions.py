@@ -6,7 +6,6 @@ Centralizes error handling so controllers stay thin.
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-
 # ── Exception Classes ────────────────────────────────
 
 

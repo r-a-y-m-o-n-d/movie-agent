@@ -1,4 +1,6 @@
-"""LangGraph: pinecone_context -> context_builder -> tools_decision -> synthesizer -> eval_gate -> quality_eval."""
+"""LangGraph: pinecone_context -> context_builder -> tools_decision -> synthesizer
+-> eval_gate -> quality_eval.
+"""
 
 from __future__ import annotations
 
@@ -12,8 +14,12 @@ from langgraph.prebuilt import ToolNode
 from app.core.config import Settings
 from app.core.logging import get_logger
 from app.services.agent.llm_factory import create_llm_for_step, create_llm_for_synth_tier
-from app.services.agent.prompt_optimization import build_optimized_prompt
-from app.services.agent.prompts import MOVIE_AGENT_SYSTEM_PROMPT, SUMMARY_HISTORY_PROMPT, TOOLS_PHASE_SYSTEM_PROMPT
+from app.services.agent.prompt_optimization import NO_SUMMARY_PLACEHOLDER, build_optimized_prompt
+from app.services.agent.prompts import (
+    MOVIE_AGENT_SYSTEM_PROMPT,
+    SUMMARY_HISTORY_PROMPT,
+    TOOLS_PHASE_SYSTEM_PROMPT,
+)
 from app.services.agent.quality import evaluate_answer_quality, should_run_llm_quality_eval
 from app.services.agent.state import AgentState
 from app.services.agent.tools import ALL_TOOLS
@@ -62,10 +68,16 @@ async def context_builder(state: AgentState, config: RunnableConfig):
     """History summary (optional LLM) + template/rule optimized task."""
     settings = config.get("configurable", {}).get("settings")
     existing_summary = (state.get("history_summary") or "").strip()
+    # Older conversations stored the placeholder as if it were a real summary,
+    # which blocked the LLM summary forever. Treat it as "no summary yet".
+    if existing_summary == NO_SUMMARY_PLACEHOLDER:
+        existing_summary = ""
     raw = state.get("raw_history") or []
     needs_summary = (not existing_summary) and len(raw) >= settings.HISTORY_SUMMARY_MIN_MESSAGES
 
-    summary = existing_summary or "No prior conversation."
+    # Keep this empty until a real summary exists, so the placeholder is never
+    # saved. build_optimized_prompt adds the placeholder text for the prompt.
+    summary = existing_summary
     if needs_summary:
         llm = create_llm_for_step(settings, "context")
         chat_turns = "\n".join(
@@ -89,7 +101,7 @@ async def context_builder(state: AgentState, config: RunnableConfig):
 
 def _tools_human_block(state: AgentState) -> str:
     return (
-        f"Conversation summary:\n{state.get('history_summary', 'None')}\n\n"
+        f"Conversation summary:\n{state.get('history_summary') or 'None'}\n\n"
         f"Optimized task:\n{state.get('optimized_prompt', state.get('user_query', ''))}\n\n"
         f"Latest user message:\n{state.get('user_query', '')}"
     )
@@ -120,8 +132,10 @@ async def synthesizer(state: AgentState, config: RunnableConfig):
             f"Answer using summary + tool evidence.{retry_hint}\n\n"
             "Important output constraints:\n"
             "- Return only the final user-facing answer.\n"
-            "- Do NOT mention tool calls, internal chain steps, transcript labels, or debug notes.\n"
-            "- Do NOT print strings like [tool_calls: ...], Tool(...), Assistant:, Human:, or 'let me try again'.\n"
+            "- Do NOT mention tool calls, internal chain steps, transcript labels, "
+            "or debug notes.\n"
+            "- Do NOT print strings like [tool_calls: ...], Tool(...), Assistant:, Human:, "
+            "or 'let me try again'.\n"
             "- If earlier info was wrong, present a clean corrected answer directly.\n\n"
             f"--- Summary ---\n{state.get('history_summary', '')}\n\n"
             f"--- Task ---\n{state.get('optimized_prompt', '')}\n\n"
@@ -129,7 +143,9 @@ async def synthesizer(state: AgentState, config: RunnableConfig):
             f"--- Evidence ---\n{transcript}"
         )
     )
-    res = await llm.ainvoke([SystemMessage(content=MOVIE_AGENT_SYSTEM_PROMPT), human], config=config)
+    res = await llm.ainvoke(
+        [SystemMessage(content=MOVIE_AGENT_SYSTEM_PROMPT), human], config=config
+    )
     new_count = prev + 1
     return {
         "final_response": str(res.content or "").strip(),
@@ -202,7 +218,15 @@ def _is_recoverable_quality_gap(reason: str) -> bool:
     lower_reason = (reason or "").lower()
     return any(
         token in lower_reason
-        for token in ["missing", "incomplete", "unclear", "generic", "lacks", "insufficient", "shallow"]
+        for token in [
+            "missing",
+            "incomplete",
+            "unclear",
+            "generic",
+            "lacks",
+            "insufficient",
+            "shallow",
+        ]
     )
 
 
@@ -273,6 +297,7 @@ def create_movie_agent(settings: Settings):
     )
 
     logger.info(
-        "Movie Agent LangGraph compiled (pinecone_context -> context_builder -> tools -> synth -> eval)."
+        "Movie Agent LangGraph compiled "
+        "(pinecone_context -> context_builder -> tools -> synth -> eval)."
     )
     return graph.compile()

@@ -55,7 +55,8 @@ def build_movie_embed_text(
     text = "\n".join(p for p in parts if p)
     flags = {
         "has_overview": has_overview,
-        "overview_truncated": len((overview or "").strip()) > settings.MOVIE_EMBED_MAX_OVERVIEW_CHARS,
+        "overview_truncated": len((overview or "").strip())
+        > settings.MOVIE_EMBED_MAX_OVERVIEW_CHARS,
         "text_length": len(text),
         "ingested_from": "omdb",
     }
@@ -206,7 +207,10 @@ class PineconeMovieRAG:
             "imdb_id": imdb_id,
             "title": title[:500],
             "text": text[:8000],
-            **{k: (v if isinstance(v, (str, int, float, bool)) else str(v)) for k, v in flags.items()},
+            **{
+                k: (v if isinstance(v, (str, int, float, bool)) else str(v))
+                for k, v in flags.items()
+            },
         }
         assert self._index is not None
         try:

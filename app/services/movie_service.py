@@ -9,7 +9,6 @@ from app.core.config import Settings
 from app.core.exceptions import ExternalAPIException
 from app.core.logging import get_logger
 from app.repositories.movie_repo import MovieRepository
-
 from app.schemas.movie import (
     MovieDetail,
     MovieSearchResponse,

@@ -5,10 +5,15 @@ Passwords are never stored; Firebase handles credentials.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from sqlalchemy import Boolean, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDMixin
+
+if TYPE_CHECKING:
+    from app.models.conversation import Conversation
 
 
 class User(Base, UUIDMixin, TimestampMixin):
@@ -20,7 +25,7 @@ class User(Base, UUIDMixin, TimestampMixin):
     photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
-    conversations: Mapped[list["Conversation"]] = relationship(
+    conversations: Mapped[list[Conversation]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
         lazy="selectin",

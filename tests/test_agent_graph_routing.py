@@ -1,10 +1,11 @@
+from langchain_core.messages import AIMessage, HumanMessage
+
 from app.core.config import Settings
 from app.services.agent.agent import (
     decide_quality_route,
     route_after_eval_gate,
     route_after_tools_decision,
 )
-from langchain_core.messages import AIMessage, HumanMessage
 
 
 def _settings() -> Settings:
@@ -17,7 +18,11 @@ def _settings() -> Settings:
 
 
 def test_route_after_tools_decision_to_tool_executor_when_tool_calls_exist():
-    state = {"messages": [AIMessage(content="", tool_calls=[{"name": "search_movies", "args": {}, "id": "1"}])]}
+    state = {
+        "messages": [
+            AIMessage(content="", tool_calls=[{"name": "search_movies", "args": {}, "id": "1"}])
+        ]
+    }
     assert route_after_tools_decision(state) == "tool_executor"
 
 

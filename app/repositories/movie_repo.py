@@ -3,7 +3,7 @@ Movie cache repository.
 """
 
 import json
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -48,6 +48,6 @@ class MovieRepository(BaseRepository[CachedMovie]):
         """Check if cached data has expired."""
         if not movie.updated_at:
             return True
-        now = datetime.now(timezone.utc)
-        age = now - movie.updated_at.replace(tzinfo=timezone.utc)
+        now = datetime.now(UTC)
+        age = now - movie.updated_at.replace(tzinfo=UTC)
         return age > CACHE_TTL
