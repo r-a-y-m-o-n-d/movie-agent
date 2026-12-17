@@ -11,7 +11,6 @@ from app.core.dependencies import get_config, get_db
 from app.schemas.movie import (
     MovieDetail,
     MovieSearchResponse,
-    MovieSearchResult,
 )
 from app.services.movie_service import MovieService
 

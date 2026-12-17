@@ -8,20 +8,20 @@ Creates and configures the application with:
 - Router registration
 """
 
-from contextlib import asynccontextmanager
 from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import get_settings
-from app.core.langfuse_setup import configure_langfuse
-from app.core.firebase_admin import init_firebase
 from app.core.database import init_db, shutdown_db
-from app.core.redis import init_redis, close_redis
 from app.core.exceptions import register_exception_handlers
+from app.core.firebase_admin import init_firebase
+from app.core.langfuse_setup import configure_langfuse
 from app.core.logging import setup_logging
+from app.core.redis import close_redis, init_redis
 
 
 @asynccontextmanager
@@ -112,9 +112,9 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
 
     # ── Routers ──────────────────────────────────────
-    from app.controllers.health_controller import router as health_router
     from app.controllers.auth_controller import router as auth_router
     from app.controllers.chat_controller import router as chat_router
+    from app.controllers.health_controller import router as health_router
     from app.controllers.movie_controller import router as movie_router
 
     app.include_router(health_router)

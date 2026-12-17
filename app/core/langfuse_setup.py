@@ -25,7 +25,8 @@ def _warn_if_otlp_endpoint_missing(base_url: str) -> None:
         r = httpx.get(url, timeout=3.0)
     except httpx.RequestError as e:
         logger.warning(
-            "Langfuse OTLP probe: cannot reach %s (%s). Tracing will not work until the server is up.",
+            "Langfuse OTLP probe: cannot reach %s (%s). "
+            "Tracing will not work until the server is up.",
             url,
             e,
         )
@@ -35,7 +36,8 @@ def _warn_if_otlp_endpoint_missing(base_url: str) -> None:
             "Langfuse at %s is incompatible with the Python SDK: GET %s returned 404. "
             "You are running Langfuse v2; SDK v4 needs Langfuse v3+ (OpenTelemetry ingestion). "
             "From the project root run: docker compose up -d — default UI is http://localhost:3001 "
-            "(see LANGFUSE_WEB_PORT). Set LANGFUSE_HOST to that URL and use API keys from the v3 project.",
+            "(see LANGFUSE_WEB_PORT). Set LANGFUSE_HOST to that URL "
+            "and use API keys from the v3 project.",
             base_url,
             url,
         )

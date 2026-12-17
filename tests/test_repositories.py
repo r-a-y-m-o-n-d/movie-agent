@@ -5,7 +5,6 @@ Tests for conversation and message repositories.
 import asyncio
 
 import pytest
-import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repositories.conversation_repo import ConversationRepository, MessageRepository

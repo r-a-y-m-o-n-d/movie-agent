@@ -5,7 +5,15 @@ All business logic is delegated to ChatService.
 
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
@@ -81,7 +89,10 @@ async def chat(
 
 @router.websocket("/ws")
 async def chat_websocket(websocket: WebSocket):
-    """Real-time streaming chat. Optional ``id_token`` for authenticated users; omit for anonymous."""
+    """Real-time streaming chat.
+
+    Optional ``id_token`` for authenticated users; omit for anonymous.
+    """
     await websocket.accept()
     settings = get_settings()
     client_ip = client_ip_from_websocket(websocket)
@@ -91,7 +102,9 @@ async def chat_websocket(websocket: WebSocket):
         enabled=settings.RATE_LIMIT_ENABLED,
         max_connections=settings.CHAT_WS_MAX_CONNECTIONS_PER_IP,
     ):
-        await websocket.send_text(json.dumps({"type": "error", "content": "Too many active connections."}))
+        await websocket.send_text(
+            json.dumps({"type": "error", "content": "Too many active connections."})
+        )
         await websocket.close(code=4429)
         return
     register_ws_connection(client_ip, enabled=settings.RATE_LIMIT_ENABLED)
@@ -113,7 +126,9 @@ async def chat_websocket(websocket: WebSocket):
             user = await resolve_chat_user_from_id_token(session, settings, id_token)
         except HTTPException as e:
             logger.warning("WebSocket auth failure: %s", e.detail)
-            await websocket.send_text(json.dumps({"type": "error", "content": "Authentication failed."}))
+            await websocket.send_text(
+                json.dumps({"type": "error", "content": "Authentication failed."})
+            )
             await websocket.close(code=4401)
             if ws_registered:
                 release_ws_connection(client_ip, enabled=settings.RATE_LIMIT_ENABLED)
@@ -127,7 +142,9 @@ async def chat_websocket(websocket: WebSocket):
                 limit_per_minute=settings.CHAT_WS_RATE_LIMIT_PER_MINUTE,
             )
             if not allowed:
-                await websocket.send_text(json.dumps({"type": "error", "content": "Rate limit exceeded."}))
+                await websocket.send_text(
+                    json.dumps({"type": "error", "content": "Rate limit exceeded."})
+                )
                 await websocket.close(code=4429)
                 return
             service = ChatService(session=session, settings=settings)

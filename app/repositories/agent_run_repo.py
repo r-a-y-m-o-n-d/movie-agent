@@ -7,7 +7,6 @@ from __future__ import annotations
 from sqlalchemy import case, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.conversation import Conversation
 from app.models.agent_run import (
     AgentRun,
     AgentRunStep,
@@ -16,6 +15,7 @@ from app.models.agent_run import (
     QualityEvaluation,
     ToolCall,
 )
+from app.models.conversation import Conversation
 from app.repositories.base import BaseRepository
 
 

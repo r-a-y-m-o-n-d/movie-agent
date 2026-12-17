@@ -38,13 +38,13 @@ class AgentRun(Base, UUIDMixin, TimestampMixin):
     status: Mapped[str] = mapped_column(String(20), default="completed")
     observability_trace_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
-    steps: Mapped[list["AgentRunStep"]] = relationship(
+    steps: Mapped[list[AgentRunStep]] = relationship(
         back_populates="run", cascade="all, delete-orphan", lazy="selectin"
     )
-    tool_calls: Mapped[list["ToolCall"]] = relationship(
+    tool_calls: Mapped[list[ToolCall]] = relationship(
         back_populates="run", cascade="all, delete-orphan", lazy="selectin"
     )
-    quality_evaluations: Mapped[list["QualityEvaluation"]] = relationship(
+    quality_evaluations: Mapped[list[QualityEvaluation]] = relationship(
         back_populates="run", cascade="all, delete-orphan", lazy="selectin"
     )
 
@@ -60,7 +60,7 @@ class AgentRunStep(Base, UUIDMixin, TimestampMixin):
     status: Mapped[str] = mapped_column(String(20), default="ok")
     detail: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    run: Mapped["AgentRun"] = relationship(back_populates="steps")
+    run: Mapped[AgentRun] = relationship(back_populates="steps")
 
 
 class ToolCall(Base, UUIDMixin, TimestampMixin):
@@ -78,7 +78,7 @@ class ToolCall(Base, UUIDMixin, TimestampMixin):
     latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     success: Mapped[bool] = mapped_column(default=True)
 
-    run: Mapped["AgentRun"] = relationship(back_populates="tool_calls")
+    run: Mapped[AgentRun] = relationship(back_populates="tool_calls")
 
 
 class QualityEvaluation(Base, UUIDMixin, TimestampMixin):
@@ -92,7 +92,7 @@ class QualityEvaluation(Base, UUIDMixin, TimestampMixin):
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     model_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
-    run: Mapped["AgentRun"] = relationship(back_populates="quality_evaluations")
+    run: Mapped[AgentRun] = relationship(back_populates="quality_evaluations")
 
 
 class CacheDecisionAudit(Base, UUIDMixin, TimestampMixin):

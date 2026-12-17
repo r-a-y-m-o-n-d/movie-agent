@@ -11,7 +11,8 @@ from app.core.config import Settings
 def _require_openai(settings: Settings) -> None:
     if not settings.openai_configured:
         raise RuntimeError(
-            "OPENAI_API_KEY is required. The agent no longer supports Ollama; set OPENAI_API_KEY in the environment.",
+            "OPENAI_API_KEY is required. The agent no longer supports Ollama; "
+            "set OPENAI_API_KEY in the environment.",
         )
 
 
@@ -29,7 +30,9 @@ def create_chat_model(
     )
 
 
-def create_llm_for_step(settings: Settings, step: str, *, use_fallback: bool = False) -> BaseChatModel:
+def create_llm_for_step(
+    settings: Settings, step: str, *, use_fallback: bool = False
+) -> BaseChatModel:
     """Maps logical steps to OpenAI model names (tiers + per-step overrides)."""
     _require_openai(settings)
     tiers = settings.openai_chat_tiers
@@ -47,7 +50,9 @@ def create_llm_for_step(settings: Settings, step: str, *, use_fallback: bool = F
             model = tier1
         else:
             model = tier0
-    return create_chat_model(settings, model_name=model, temperature=0.0 if step != "synth" else 0.0)
+    return create_chat_model(
+        settings, model_name=model, temperature=0.0 if step != "synth" else 0.0
+    )
 
 
 def create_llm_for_synth_tier(settings: Settings, tier_index: int) -> BaseChatModel:
