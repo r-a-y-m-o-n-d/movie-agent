@@ -7,10 +7,10 @@ import json
 from collections.abc import AsyncGenerator
 from typing import Any
 
-import app.core.redis as redis_core
 from langchain_openai import OpenAIEmbeddings
 from sqlalchemy.ext.asyncio import AsyncSession
 
+import app.core.redis as redis_core
 from app.core.config import Settings
 from app.core.exceptions import AgentException, NotFoundException
 from app.core.logging import get_logger
@@ -25,8 +25,8 @@ from app.schemas.chat import ChatResponse, ConversationDetail, ConversationSumma
 from app.services.agent.agent import create_movie_agent
 from app.services.agent.cache_verification import verify_semantic_cache_answer
 from app.services.agent.langfuse_flush import flush_langfuse
-from app.services.agent.quality import evaluate_answer_quality, should_run_llm_quality_eval
 from app.services.agent.observability import log_agent_checkpoint, record_graph_completion
+from app.services.agent.quality import evaluate_answer_quality, should_run_llm_quality_eval
 from app.services.agent.trace_events import (
     append_trace_from_astream_event,
     build_agent_run_config,
@@ -166,7 +166,11 @@ class ChatService:
                     user_scope=user_scope,
                     context_hash=context_hash,
                 )
-                return query_vector, None, {"decision": "miss", "reason": "score_or_empty", "score": score}
+                return (
+                    query_vector,
+                    None,
+                    {"decision": "miss", "reason": "score_or_empty", "score": score},
+                )
 
             if hit_user_scope and hit_user_scope != user_scope:
                 await self._cache_audit_repo.log_decision(
@@ -178,7 +182,11 @@ class ChatService:
                     user_scope=user_scope,
                     context_hash=context_hash,
                 )
-                return query_vector, None, {"decision": "rejected", "reason": "user_scope_mismatch", "score": score}
+                return (
+                    query_vector,
+                    None,
+                    {"decision": "rejected", "reason": "user_scope_mismatch", "score": score},
+                )
 
             if hit_ctx and hit_ctx != context_hash:
                 await self._cache_audit_repo.log_decision(
@@ -190,7 +198,11 @@ class ChatService:
                     user_scope=user_scope,
                     context_hash=context_hash,
                 )
-                return query_vector, None, {"decision": "rejected", "reason": "context_hash_mismatch", "score": score}
+                return (
+                    query_vector,
+                    None,
+                    {"decision": "rejected", "reason": "context_hash_mismatch", "score": score},
+                )
 
             logger.info(
                 "Semantic cache candidate (score=%s) for: %r",
@@ -215,7 +227,11 @@ class ChatService:
                         user_scope=user_scope,
                         context_hash=context_hash,
                     )
-                    return query_vector, None, {"decision": "rejected", "reason": "llm_verifier", "score": score}
+                    return (
+                        query_vector,
+                        None,
+                        {"decision": "rejected", "reason": "llm_verifier", "score": score},
+                    )
                 logger.info("Semantic cache hit verified")
             else:
                 logger.info(
@@ -475,7 +491,9 @@ class ChatService:
             )
         else:
             liked_messages = []
-        feedback_context = " | ".join([m.content for m in liked_messages]) if liked_messages else "None"
+        feedback_context = (
+            " | ".join([m.content for m in liked_messages]) if liked_messages else "None"
+        )
 
         run = await self._run_repo.create_run(
             conversation_id=conversation.id,
@@ -557,20 +575,25 @@ class ChatService:
             if not reply_text:
                 reply_text = "I'm sorry, I couldn't generate a response. Please try again."
 
-            escalated = int(last_obs.get("retry_count") or 0) > 0 or int(last_obs.get("synthesis_model_tier") or 0) > 0
+            escalated = (
+                int(last_obs.get("retry_count") or 0) > 0
+                or int(last_obs.get("synthesis_model_tier") or 0) > 0
+            )
             record_graph_completion(escalated=escalated)
             log_agent_checkpoint(
                 conversation_id=str(conversation.id),
                 run_id=str(run.id),
                 retrieval_score=last_obs.get("retrieval_score"),
                 tool_used=last_obs.get("tool_used"),
-                eval_score=last_obs.get("eval_score") if last_obs.get("eval_score") is not None else last_quality_score,
+                eval_score=last_obs.get("eval_score")
+                if last_obs.get("eval_score") is not None
+                else last_quality_score,
                 retry_count=last_obs.get("retry_count"),
             )
 
         except Exception as e:
             logger.error(f"Agent invocation failed: {e}", exc_info=True)
-            raise AgentException("Failed to process your message. Please try again.")
+            raise AgentException("Failed to process your message. Please try again.") from e
 
         # Save assistant response
         await self._message_repo.add_message(
@@ -644,8 +667,8 @@ class ChatService:
         regenerate: bool = False,
     ) -> AsyncGenerator[str, None]:
         """
-        Stream assistant reply. ``regenerate=True`` re-runs the last user message in the conversation
-        (skips cache; does not insert a duplicate user row).
+        Stream assistant reply. ``regenerate=True`` re-runs the last user message in the
+        conversation (skips cache; does not insert a duplicate user row).
         """
         skip_user_insert = False
         query_vector: list[float] | None = None
@@ -903,7 +926,10 @@ class ChatService:
             if lf_handler is not None:
                 flush_langfuse()
 
-            escalated = int(last_obs.get("retry_count") or 0) > 0 or int(last_obs.get("synthesis_model_tier") or 0) > 0
+            escalated = (
+                int(last_obs.get("retry_count") or 0) > 0
+                or int(last_obs.get("synthesis_model_tier") or 0) > 0
+            )
             record_graph_completion(escalated=escalated)
             log_agent_checkpoint(
                 conversation_id=str(conversation.id),
@@ -1001,7 +1027,9 @@ class ChatService:
 
         yield json.dumps({"type": "done"})
 
-    async def get_conversation(self, conversation_id: str, *, user_id: str | None) -> ConversationDetail:
+    async def get_conversation(
+        self, conversation_id: str, *, user_id: str | None
+    ) -> ConversationDetail:
         conversation = await self._conversation_repo.get_with_messages(
             conversation_id, user_id=user_id
         )

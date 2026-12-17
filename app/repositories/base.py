@@ -5,7 +5,7 @@ All feature repositories extend this to avoid code duplication.
 
 from typing import Any, Generic, TypeVar
 
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.base import Base

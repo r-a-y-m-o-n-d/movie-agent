@@ -23,8 +23,8 @@ class Conversation(Base, UUIDMixin, TimestampMixin):
     title: Mapped[str] = mapped_column(String(255), default="New Conversation")
 
     # Relationships
-    user: Mapped["User | None"] = relationship(back_populates="conversations")
-    messages: Mapped[list["Message"]] = relationship(
+    user: Mapped[User | None] = relationship(back_populates="conversations")
+    messages: Mapped[list[Message]] = relationship(
         back_populates="conversation",
         cascade="all, delete-orphan",
         order_by="Message.created_at",
@@ -49,7 +49,7 @@ class Message(Base, UUIDMixin, TimestampMixin):
     is_liked: Mapped[bool | None] = mapped_column(nullable=True)  # User feedback thumbs up/down
 
     # Relationships
-    conversation: Mapped["Conversation"] = relationship(back_populates="messages")
+    conversation: Mapped[Conversation] = relationship(back_populates="messages")
 
     def __repr__(self) -> str:
         return f"<Message(id={self.id}, role={self.role})>"

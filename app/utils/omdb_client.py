@@ -45,10 +45,10 @@ class OMDbClient:
             return data
         except httpx.HTTPStatusError as e:
             logger.error(f"OMDb API error: {e.response.status_code}")
-            raise ExternalAPIException("OMDb", str(e.response.status_code))
+            raise ExternalAPIException("OMDb", str(e.response.status_code)) from e
         except httpx.RequestError as e:
             logger.error(f"OMDb connection error: {e}")
-            raise ExternalAPIException("OMDb", "Connection failed")
+            raise ExternalAPIException("OMDb", "Connection failed") from e
 
     # ── Public Methods ───────────────────────────────
 
@@ -122,7 +122,9 @@ class OMDbClient:
 
         # Parse genres
         genres_str = raw.get("Genre", "")
-        genres = [g.strip() for g in genres_str.split(",")] if genres_str and genres_str != "N/A" else []
+        genres = (
+            [g.strip() for g in genres_str.split(",")] if genres_str and genres_str != "N/A" else []
+        )
 
         poster = raw.get("Poster")
 
@@ -130,9 +132,11 @@ class OMDbClient:
             "imdb_id": raw.get("imdbID"),
             "title": raw.get("Title", "Unknown"),
             "overview": raw.get("Plot") if raw.get("Plot") != "N/A" else "",
-            "release_date": raw.get("Released") if raw.get("Released") != "N/A" else raw.get("Year"),
+            "release_date": raw.get("Released")
+            if raw.get("Released") != "N/A"
+            else raw.get("Year"),
             "poster_url": poster if poster != "N/A" else None,
-            "backdrop_url": None, # OMDb does not provide backdrop images
+            "backdrop_url": None,  # OMDb does not provide backdrop images
             "vote_average": vote_average,
             "vote_count": vote_count,
             "genres": genres,

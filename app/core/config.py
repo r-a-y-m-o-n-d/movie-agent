@@ -4,6 +4,7 @@ Loads all settings from environment variables using Pydantic BaseSettings.
 """
 
 from functools import lru_cache
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -59,7 +60,8 @@ class Settings(BaseSettings):
     REDIS_VECTOR_DIM: int = 1536
     # If True, an LLM must confirm a Redis semantic-cache hit before it is returned.
     SEMANTIC_CACHE_VERIFY: bool = True
-    # RediSearch cosine distance upper bound for semantic cache hits (lower means stricter matching).
+    # RediSearch cosine distance upper bound for semantic cache hits
+    # (lower means stricter matching).
     REDIS_SEMANTIC_CACHE_MAX_DISTANCE: float = 0.2
 
     # ── Abuse protection ──────────────────────────────
@@ -111,7 +113,9 @@ class Settings(BaseSettings):
 
     @property
     def pinecone_configured(self) -> bool:
-        return bool((self.PINECONE_API_KEY or "").strip() and (self.PINECONE_INDEX_NAME or "").strip())
+        return bool(
+            (self.PINECONE_API_KEY or "").strip() and (self.PINECONE_INDEX_NAME or "").strip()
+        )
 
     @property
     def openai_chat_tiers(self) -> list[str]:

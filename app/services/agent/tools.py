@@ -55,7 +55,7 @@ async def search_movies(query: str) -> str:
             hits, best = await rag.query_movies(query_text=query, history_hint="")
             if hits and best is not None:
                 lines = [
-                    f"🔍 Vector DB matches (top relevance):\n",
+                    "🔍 Vector DB matches (top relevance):\n",
                 ]
                 seen: set[str] = set()
                 for h in hits:
@@ -64,7 +64,8 @@ async def search_movies(query: str) -> str:
                     seen.add(h.imdb_id)
                     title = str(h.metadata.get("title", "") or h.imdb_id)
                     lines.append(
-                        f"• **{title}** [IMDb ID: {h.imdb_id}] (score={h.score:.3f})\n  {h.text[:400]}{'…' if len(h.text) > 400 else ''}"
+                        f"• **{title}** [IMDb ID: {h.imdb_id}] (score={h.score:.3f})\n"
+                        f"  {h.text[:400]}{'…' if len(h.text) > 400 else ''}"
                     )
                 lines.append(
                     "\n_Use `get_movie_details` with an IMDb ID for full facts if needed._"

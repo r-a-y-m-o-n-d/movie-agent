@@ -3,6 +3,7 @@ LangChain streaming callbacks for logging and monitoring.
 """
 
 from langchain_core.callbacks import AsyncCallbackHandler
+
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -22,7 +23,7 @@ class AgentLoggingCallback(AsyncCallbackHandler):
         logger.error(f"❌ Tool error: {error}")
 
     async def on_llm_start(self, serialized: dict, prompts: list[str], **kwargs) -> None:
-        logger.debug(f"🤖 LLM call started")
+        logger.debug("🤖 LLM call started")
 
     async def on_llm_end(self, response, **kwargs) -> None:
-        logger.debug(f"🤖 LLM call completed")
+        logger.debug("🤖 LLM call completed")
