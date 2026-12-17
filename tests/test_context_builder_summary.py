@@ -27,7 +27,8 @@ class _FakeLLM:
 
 
 def _history(n: int) -> list[dict[str, str]]:
-    return [{"role": "user" if i % 2 == 0 else "assistant", "content": f"turn {i}"} for i in range(n)]
+    roles = ("user", "assistant")
+    return [{"role": roles[i % 2], "content": f"turn {i}"} for i in range(n)]
 
 
 def _config(settings: Settings) -> dict:
