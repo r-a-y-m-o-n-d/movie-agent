@@ -3,8 +3,8 @@ LLM verification that a semantic-cache entry is an appropriate answer for the us
 """
 
 from app.core.config import Settings
-from app.services.agent.llm_factory import create_llm_for_step
 from app.core.logging import get_logger
+from app.services.agent.llm_factory import create_llm_for_step
 
 logger = get_logger(__name__)
 

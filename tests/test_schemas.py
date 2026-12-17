@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.schemas.chat import ChatRequest, ChatResponse
-from app.schemas.movie import MovieSearchResult, MovieDetail
+from app.schemas.movie import MovieDetail, MovieSearchResult
 
 
 def test_chat_request_valid():

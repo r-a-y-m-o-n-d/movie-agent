@@ -60,7 +60,9 @@ class RedisMovieRepository:
             logger.error(f"Failed to upsert semantic cache in Redis for {key}: {e}")
             return None
 
-    async def search_similar(self, query_str: str, query_vector: list[float], k: int = 1) -> list[Any]:
+    async def search_similar(
+        self, query_str: str, query_vector: list[float], k: int = 1
+    ) -> list[Any]:
         """
         Perform semantic cache search.
         Matches returning: [count, key, [field, val...]]
@@ -70,12 +72,26 @@ class RedisMovieRepository:
 
             # execute_command format directly from user snippet
             res = await self.client.execute_command(
-                "FT.SEARCH", self.index_name,
+                "FT.SEARCH",
+                self.index_name,
                 f"*=>[KNN {k} @embedding $vec AS score]",
-                "PARAMS", "2", "vec", packed_vec,
-                "SORTBY", "score",
-                "RETURN", "8", "response", "score", "query", "user_scope", "context_hash", "tool_context", "confidence",
-                "DIALECT", "2"
+                "PARAMS",
+                "2",
+                "vec",
+                packed_vec,
+                "SORTBY",
+                "score",
+                "RETURN",
+                "8",
+                "response",
+                "score",
+                "query",
+                "user_scope",
+                "context_hash",
+                "tool_context",
+                "confidence",
+                "DIALECT",
+                "2",
             )
             
             return res
@@ -102,7 +118,9 @@ class RedisProjectionRepository:
         mapping = {
             "summary_text": summary_text or "",
             "latest_run_id": latest_run_id or "",
-            "latest_quality_score": "" if latest_quality_score is None else str(latest_quality_score),
+            "latest_quality_score": ""
+            if latest_quality_score is None
+            else str(latest_quality_score),
         }
         await self.client.hset(key, mapping=mapping)
         await self.client.expire(key, 60 * 60 * 24)
