@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from app.services.agent.prompts import OPTIMIZED_TASK_TEMPLATE
 
+# Shown in prompts when a conversation has no summary yet. Never saved as a summary.
+NO_SUMMARY_PLACEHOLDER = "No prior conversation."
+
 
 def _recent_turns_excerpt(raw_history: list[dict[str, str]], max_turns: int = 4) -> str:
     if not raw_history:
@@ -30,7 +33,7 @@ def build_optimized_prompt(
     raw_history: list[dict[str, str]],
 ) -> str:
     """Apply rules + template; cap total length."""
-    summary = (history_summary or "").strip() or "No prior conversation."
+    summary = (history_summary or "").strip() or NO_SUMMARY_PLACEHOLDER
     fb = (feedback_context or "").strip() or "None"
     retrieved = (retrieved_movie_context or "").strip()
     recent = _recent_turns_excerpt(raw_history or [])
